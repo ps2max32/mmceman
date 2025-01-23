@@ -35,6 +35,7 @@ sysclib_IMPORTS_end
 
 thbase_IMPORTS_start
 I_GetSystemTime
+I_DelayThread
 thbase_IMPORTS_end
 
 thsemap_IMPORTS_start
