@@ -405,8 +405,8 @@ int __start(int argc, char *argv[], void *startaddr, ModuleInfo_t *mi)
     }
 
     mmce_sio2_set_port(fhi.devNr + 2);
-    //mmce_sio2_update_ack_wait_cycles(0);
-    //mmce_sio2_set_use_alarm(0);
+    mmce_sio2_update_ack_wait_cycles(0);
+    mmce_sio2_set_use_alarm(0);
 #endif
 
     // If modload has certain flags set indicating new version,
