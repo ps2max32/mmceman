@@ -41,6 +41,34 @@ static void mmce_sio2_reset_and_settle(void)
     mmce_sio2_clear_queue_and_settle();
 }
 
+#ifdef SIO2HUB
+// The SIO2 is maxsdk's sio2hub's (sio2man_hook.c is not built): a transfer
+// starts with the SIO2 interrupt enabled, and the thread sleeps until it comes.
+#include <sio2hub.h>
+
+#define MMCE_SIO2_START 0x3a1
+
+static u8 mmce_sio2_use_alarm = 1;
+
+static int mmce_sio2_wait_for_transfer(iop_sys_clock_t *timeout)
+{
+    u32 sec = 0, usec = 0;
+
+    if (mmce_sio2_use_alarm)
+        SysClock2USec(timeout, &sec, &usec);
+    if (sio2hub_wait(sec * 1000000 + usec) < 0) {
+        DPRINTF("SIO2 transfer timed out\n");
+        mmce_sio2_reset_and_settle();
+        inl_sio2_stat_set(0x3);
+        return -1;
+    }
+
+    mmce_sio2_clear_queue_and_settle();
+    return 0;
+}
+#else
+#define MMCE_SIO2_START 0x0a1
+
 static int mmce_sio2_wait_for_transfer(iop_sys_clock_t *timeout)
 {
     iop_sys_clock_t start;
@@ -68,6 +96,7 @@ static int mmce_sio2_wait_for_transfer(iop_sys_clock_t *timeout)
     mmce_sio2_clear_queue_and_settle();
     return 0;
 }
+#endif
 
 int mmce_sio2_init()
 {
@@ -160,7 +189,12 @@ void mmce_sio2_update_ack_wait_cycles(int cycles)
 
 void mmce_sio2_set_use_alarm(int value)
 {
+#ifdef SIO2HUB
+    // the timeout of a transfer (an alarm each); off: wait without one
+    mmce_sio2_use_alarm = value != 0;
+#else
     (void)value;
+#endif
 }
 
 int mmce_sio2_tx_rx_pio(u8 tx_size, u8 rx_size, u8 *tx_buf, u8 *rx_buf, iop_sys_clock_t *timeout)
@@ -188,7 +222,7 @@ int mmce_sio2_tx_rx_pio(u8 tx_size, u8 rx_size, u8 *tx_buf, u8 *rx_buf, iop_sys_
     }
 
     //Start transfer without enabling interrupts.
-    inl_sio2_ctrl_set(0x0a1);
+    inl_sio2_ctrl_set(MMCE_SIO2_START);
 
     if (mmce_sio2_wait_for_transfer(timeout) < 0) {
         return -1;
@@ -239,7 +273,7 @@ int mmce_sio2_rx_dma(u8 *buffer, u32 size)
         sceStartDMA(IOP_DMAC_SIO2out);
 
         //Start and poll the transfer without enabling interrupts.
-        inl_sio2_ctrl_set(0x0a1);
+        inl_sio2_ctrl_set(MMCE_SIO2_START);
         if (mmce_sio2_wait_for_transfer(&timeout_2s) < 0) {
             return -1;
         }
@@ -323,7 +357,7 @@ int mmce_sio2_rx_mixed(u8 *buffer, u32 size)
         }
 
         //Start and poll the transfer without enabling interrupts.
-        inl_sio2_ctrl_set(0x0a1);
+        inl_sio2_ctrl_set(MMCE_SIO2_START);
         if (mmce_sio2_wait_for_transfer(&timeout_2s) < 0) {
             return -1;
         }
@@ -416,7 +450,7 @@ int mmce_sio2_tx_mixed(u8 *buffer, u32 size)
                 elements -= elements_do;
 
                 //Start and poll the transfer without enabling interrupts.
-                inl_sio2_ctrl_set(0x0a1);
+                inl_sio2_ctrl_set(MMCE_SIO2_START);
                 if (mmce_sio2_wait_for_transfer(&timeout_2s) < 0) {
                     return -1;
                 }
@@ -442,7 +476,7 @@ int mmce_sio2_tx_mixed(u8 *buffer, u32 size)
                     elements -= elements_do;
 
                     //Start and poll the transfer without enabling interrupts.
-                    inl_sio2_ctrl_set(0x0a1);
+                    inl_sio2_ctrl_set(MMCE_SIO2_START);
                     if (mmce_sio2_wait_for_transfer(&timeout_2s) < 0) {
                         return -1;
                     }
@@ -465,7 +499,7 @@ int mmce_sio2_tx_mixed(u8 *buffer, u32 size)
                     pio_size = 0;
 
                     //Start and poll the transfer without enabling interrupts.
-                    inl_sio2_ctrl_set(0x0a1);
+                    inl_sio2_ctrl_set(MMCE_SIO2_START);
                     if (mmce_sio2_wait_for_transfer(&timeout_2s) < 0) {
                         return -1;
                     }
